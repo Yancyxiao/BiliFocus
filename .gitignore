@@ -1,0 +1,26 @@
+# 个人配置和凭据
+bili_config.json
+.env
+.env.*
+*.pem
+*.key
+
+# 账号状态、日报和日志
+.bili_*.json
+reports/
+logs/
+*.log
+
+# 编辑器和本地环境
+.workbuddy/
+.codex/
+.idea/
+.vscode/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+.DS_Store
+Thumbs.db
