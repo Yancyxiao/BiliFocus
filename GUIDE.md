@@ -80,9 +80,21 @@ python -B bili_special_follow.py --yesterday --no-save --no-state --no-push
 3. 打开「任务计划程序」，新建任务，设置为每天北京时间 08:00 触发。若系统时区不同，请换算触发时间。
 4. 操作选择「启动程序」。程序填写 `cmd.exe`，参数填写 `/d /c ""D:\Apps\bili-focus\run_daily.bat""`。将示例路径替换为实际路径。
 5. 使用能读取配置、写入项目目录并找到 Python 的账号。建议选择「如果任务已在运行，则不启动新实例」。
-6. 手动运行一次并检查任务结果。不要在短时间内反复运行，重复执行昨天的任务可能重复推送。
+6. 按下方说明固定解释器并配置重试。检查任务结果时请勿在短时间内反复运行，重复执行昨天的任务可能重复推送。
 
-默认调用 PATH 中的 `python`。若任务计划程序找不到解释器，可在运行账号的环境变量中设置 `BILI_PYTHON`，值为 Python 可执行文件的完整路径，不含额外引号。只需本地归档时，可直接将程序设为 Python 的绝对路径，参数填 `"D:\Apps\bili-focus\bili_special_follow.py" --yesterday --no-push`。
+直接运行批处理时默认调用 PATH 中的 `python`。若任务计划程序找不到解释器，可在运行账号的环境变量中设置 `BILI_PYTHON`，值为 Python 可执行文件的完整路径，不含额外引号。只需本地归档时，可直接将程序设为 Python 的绝对路径，参数填 `"D:\Apps\bili-focus\bili_special_follow.py" --yesterday --no-push`。
+
+#### 固定 Python 路径并启用失败重试
+
+在项目目录打开 PowerShell，运行 [configure_daily.ps1](configure_daily.ps1)。默认查找任务计划程序根目录下已有的 `Bili Special Follow Daily` 任务，支持直接启动本目录的批处理或使用上面的 cmd 参数。任务名称不同可加 `-TaskName "任务名"`。
+
+```powershell
+.\configure_daily.ps1
+```
+
+脚本验证当前 Python 可运行程序后，将绝对路径保存在本机任务中。指定解释器可加 `-PythonPath "D:\Python\python.exe"`，预览变更可加 `-WhatIf`。任务改为直接运行 Python，保留原触发时间、账号及昨日报告参数。移动目录或更换解释器后需检查任务路径。
+
+任务以非零退出码结束时，Windows 每隔 10 分钟重试一次，最多重试 3 次（含首次共 4 次）。部分 UP 主采集失败但任务返回 0 时，按原有补采逻辑处理。若推送已被接收但响应丢失，重试可能造成重复消息。
 
 ### Linux / macOS
 
