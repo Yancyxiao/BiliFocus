@@ -32,7 +32,7 @@
 
 ## 让 Agent 带你上手
 
-在电脑上打开 Codex 或 Claude Code，复制下面这段话发给它。
+任选一款能在本机读写文件、运行命令的 AI 助手（如 WorkBuddy、Codex、Claude Code 等），把下面这段话发给它。
 
 ```text
 请帮我安装 Bili Focus，并按照仓库里的 AGENT_SETUP.md 一次带我做一步，直到看到第一份日报。
