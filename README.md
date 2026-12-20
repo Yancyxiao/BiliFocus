@@ -1,6 +1,13 @@
 ![Bili Focus · B 站特别关注日报，右侧为虚构投稿示意](assets/bili-focus.png)
 
-<p align="center"><strong>Python 3.10+ 推荐　·　零第三方依赖　·　Markdown 日报　·　微信推送可选</strong></p>
+<p align="center">
+  <a href="https://github.com/Yancyxiao/BiliFocus/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/Yancyxiao/BiliFocus?style=flat-square&amp;label=GitHub%20Stars&amp;color=f5b942"></a>
+  <a href="https://github.com/Yancyxiao/BiliFocus/forks"><img alt="GitHub Forks" src="https://img.shields.io/github/forks/Yancyxiao/BiliFocus?style=flat-square&amp;label=GitHub%20Forks&amp;color=538ac4"></a>
+  <a href="https://github.com/Yancyxiao/BiliFocus/commits/main/"><img alt="GitHub 最近提交" src="https://img.shields.io/github/last-commit/Yancyxiao/BiliFocus?style=flat-square&amp;label=GitHub%20last%20commit&amp;color=16857b"></a>
+  <img alt="推荐 Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&amp;logo=python&amp;logoColor=white">
+</p>
+
+<p align="center"><strong>零第三方依赖　·　Markdown 日报　·　微信推送可选</strong></p>
 
 [能做什么](#能做什么)　·　[让 Agent 带你上手](#让-agent-带你上手)　·　[日报预览](#日报预览)　·　[使用手册](GUIDE.md)　·　[更新日志](CHANGELOG.md)
 
@@ -63,3 +70,15 @@ https://github.com/Yancyxiao/BiliFocus.git
 **Vibe Coding 作品** · 安装后可独立运行，无需 Agent 或模型密钥。
 
 [常用命令](GUIDE.md#常用命令) · [工作原理](GUIDE.md#工作原理) · [文件与隐私](GUIDE.md#文件与隐私) · [故障排查](GUIDE.md#故障排查)
+
+## ⭐ 支持这个项目
+
+如果 BiliFocus 帮你少刷了一会儿首页，又没错过喜欢的 UP 主，欢迎点击右上角的 **Star**。每一颗星都是我持续维护项目的动力。
+
+*If you find BiliFocus useful, please consider giving it a star!*
+
+- 🍴 **Fork** 项目，定制自己的订阅助手。
+- 🐛 [反馈问题](https://github.com/Yancyxiao/BiliFocus/issues) 时，请先隐去 Cookie、SendKey 和个人信息。
+- 💡 [分享建议](https://github.com/Yancyxiao/BiliFocus/issues)，告诉我你希望在日报里看到什么。
+
+**让信息等待你，而不是让你追逐信息。**
