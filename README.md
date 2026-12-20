@@ -2,7 +2,7 @@
 
 <p align="center"><strong>Python 3.10+ 推荐　·　零第三方依赖　·　Markdown 日报　·　微信推送可选</strong></p>
 
-[能做什么](#能做什么)　·　[三步上手](#三步上手)　·　[日报预览](#日报预览)　·　[使用手册](GUIDE.md)　·　[更新日志](CHANGELOG.md)
+[能做什么](#能做什么)　·　[让 Agent 带你上手](#让-agent-带你上手)　·　[日报预览](#日报预览)　·　[使用手册](GUIDE.md)　·　[更新日志](CHANGELOG.md)
 
 ## Bili Focus
 
@@ -23,33 +23,17 @@
 
 只统计当前特别关注名单中可见的视频投稿。简介来自原视频，不含直播提醒、文字动态或 AI 总结。
 
-## 三步上手
+## 让 Agent 带你上手
 
-**1 · 让 Agent 安装**
-
-在本机打开 [Codex](https://developers.openai.com/codex/quickstart/) 或 [Claude Code](https://code.claude.com/docs/en/quickstart)，复制这段话发给它。
+在电脑上打开 Codex 或 Claude Code，复制下面这段话发给它。
 
 ```text
-请帮我在本机安装 Bili Focus，仓库地址为
+请帮我安装 Bili Focus，并按照仓库里的 AGENT_SETUP.md 一次带我做一步，直到看到第一份日报。
 https://github.com/Yancyxiao/BiliFocus.git
-检查 Git 和 Python，克隆到 bili-focus 目录并运行离线测试。
-测试通过后，用 bili_config.example.json 创建 bili_config.json。
-不要覆盖已有文件、读取个人配置或发送消息。告诉我配置文件的位置和预览命令。
+请打开本地填写窗口，告诉我每项去哪找。不要在聊天里索要或显示任何凭据。
 ```
 
-**2 · 在本机填两项**
-
-打开 `bili_config.json`，填写自己的 B 站 UID（`uid`）和登录凭据（`sessdata`），其他项可以留空。[查看获取方法](GUIDE.md#填写本地配置)。**不要把登录凭据发给 Agent。**
-
-**3 · 查看昨天的日报**
-
-在项目目录运行下面这条命令。它只在终端显示结果，不发微信，也不保存报告或进度。
-
-```bash
-python bili_special_follow.py --yesterday --no-save --no-state --no-push
-```
-
-**想每天自动收到微信？** 在本地配置里填入 [Server酱](https://sct.ftqq.com/) 的 `serverchan_sendkey`，再按[定时执行指南](GUIDE.md#定时执行)设置每天运行一次。只想看本地日报，跳过这一步即可。
+准备好已登录 B 站的浏览器即可。Agent 会引导你在本机填写两项信息，**不用改配置文件，也不用自己敲命令**。微信推送可跳过。
 
 ## 日报预览
 
