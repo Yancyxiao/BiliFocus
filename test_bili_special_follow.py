@@ -50,6 +50,26 @@ class DailyTests(unittest.TestCase):
         self.assertEqual(list(self.root.iterdir()), [])
         self.send_serverchan.assert_not_called()
 
+    def test_blocked_user_waits_for_next_run(self):
+        self.fetch_recent_videos.side_effect = [app.Banned("HTTP 412"), []]
+        with patch.object(app, "MAX_ATTEMPTS", 4):
+            self.invoke("--yesterday", "--no-save", "--no-push")
+        self.assertEqual(self.fetch_recent_videos.call_count, 2)
+        self.assertEqual(list(app.read_state(app.DAILY_PATH)["pending"]), ["1"])
+
+    def test_request_spacing(self):
+        clock = [100.0]
+        def advance(seconds):
+            clock[0] += seconds
+        with patch.object(app, "_LAST_REQ", [0]), patch.object(app, "_PENALTY_UNTIL", [0]), \
+             patch.object(app.time, "monotonic", lambda: clock[0]), patch.object(app.time, "sleep", advance):
+            app._rate_wait()
+            app._rate_wait()
+            self.assertEqual(clock[0], 105)
+            app._apply_penalty()
+            app._rate_wait()
+            self.assertGreaterEqual(clock[0], 120)
+
     def test_partial_failure(self):
         def fetch(mid, *args):
             if mid == "2":

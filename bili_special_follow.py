@@ -59,16 +59,15 @@ KEEP_REPORTS = 5
 
 # 单次请求超时（秒）。
 HTTP_TIMEOUT = 10
-# 全局最小请求间隔（秒），≈2.2 次/秒。
-MIN_INTERVAL = 0.45
-# 并发线程数（每个线程复用自己的 keep-alive 连接）
-WORKERS = 3
+# 每次只查询一位，所有请求的开始时间至少相隔五秒。
+MIN_INTERVAL = 5.0
+WORKERS = 1
 # 新加入特别关注的 UP 主，回溯多久的投稿（秒）
 NEW_UP_LOOKBACK = 24 * 3600
 # 单个 UP 主最多尝试次数
 MAX_ATTEMPTS = 4
 # 撞到风控后，全体线程一起暂停的时长（秒）
-PENALTY = 2.0
+PENALTY = 15.0
 
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -89,7 +88,6 @@ _RATE_LOCK = threading.Lock()
 _LAST_REQ = [0.0]
 # 撞到风控后的全局冷静期截止时刻（monotonic）
 _PENALTY_UNTIL = [0.0]
-_KEYS_LOCK = threading.Lock()
 
 
 # --------------------------------------------------------------------------- #
@@ -142,7 +140,7 @@ def build_cookie(cfg):
 
 
 class Banned(RuntimeError):
-    """-412 / HTTP 412 / 返回 HTML 页面：风控随机拦截，短退避后重试通常可过。"""
+    """-412 / HTTP 412 / 返回 HTML 页面：停止当前请求并延后其他请求。"""
 
 
 def _conn_key(host):
@@ -214,7 +212,7 @@ def _raw_get(host, path, headers):
 def http_get(url, params=None, cookie="", referer="https://www.bilibili.com/", retries=MAX_ATTEMPTS):
     """GET 并返回解析后的 JSON dict。失败抛异常。
 
-    连接复用 + 全局节流 + 分类退避：风控类（412）短退避快速重试，
+    连接复用 + 全局节流 + 分类退避：遇到风控时暂停后续访问并上报，
     网络类（断连/超时）重连后指数退避。
     """
     if params:
@@ -254,12 +252,9 @@ def http_get(url, params=None, cookie="", referer="https://www.bilibili.com/", r
             if data.get("code") == -412:
                 raise Banned("code=-412 风控")
             return data
-        except Banned as exc:
-            last_err = exc
+        except Banned:
             _apply_penalty()
-            if attempt < retries - 1:
-                # 风控是随机翻转的，短退避多试几次比长退避有效
-                time.sleep(0.5 + random.random() * 0.5)
+            raise
         except Exception as exc:
             last_err = exc
             if attempt < retries - 1:
@@ -503,20 +498,8 @@ def collect(cfg, win_start, win_end, apply_lookback=True, pending=None):
         start = win_start - NEW_UP_LOOKBACK if mid in added_mids else win_start
         starts[mid] = min(start, pending.get(mid, start))
 
-    keys = {"img": img_key, "sub": sub_key, "refreshed": 0}
     hits = []
     hits_lock = threading.Lock()
-
-    def refresh_keys():
-        with _KEYS_LOCK:
-            if keys["refreshed"] >= 3:
-                return
-            try:
-                i, s, _, _ = get_wbi_keys(cookie)
-                keys["img"], keys["sub"] = i, s
-                keys["refreshed"] += 1
-            except Exception:
-                pass
 
     def scan_one(user):
         """抓单个 UP 主，命中窗口内投稿则写入 hits；返回错误字符串或 None。"""
@@ -525,16 +508,14 @@ def collect(cfg, win_start, win_end, apply_lookback=True, pending=None):
         vids = None
         for attempt in range(MAX_ATTEMPTS):
             try:
-                vids = fetch_recent_videos(user["mid"], cookie, keys["img"], keys["sub"], start)
+                vids = fetch_recent_videos(user["mid"], cookie, img_key, sub_key, start)
                 break
+            except Banned:
+                raise
             except Exception as exc:
                 last = str(exc)
                 if attempt < MAX_ATTEMPTS - 1:
-                    if "412" in last or "风控" in last:
-                        refresh_keys()
-                        time.sleep(0.8 + random.random() * 0.7)
-                    else:
-                        time.sleep(0.6 * (attempt + 1) + random.random() * 0.4)
+                    time.sleep(0.6 * (attempt + 1) + random.random() * 0.4)
         if vids is None:
             return (last or "未知错误")[:100]
 
@@ -561,6 +542,8 @@ def collect(cfg, win_start, win_end, apply_lookback=True, pending=None):
     total = len(users)
     failures = []
 
+    blocked = set()
+
     def run_batch(batch, label="", show_total=None):
         n = 0
         tot = show_total or total
@@ -570,6 +553,9 @@ def collect(cfg, win_start, win_end, apply_lookback=True, pending=None):
                 user = futs[fut]
                 try:
                     err = fut.result()
+                except Banned as exc:
+                    blocked.add(user["mid"])
+                    err = str(exc)[:100]
                 except Exception as exc:
                     err = str(exc)[:100]
                 if err:
@@ -580,10 +566,10 @@ def collect(cfg, win_start, win_end, apply_lookback=True, pending=None):
 
     run_batch(users)
 
-    # 收尾：对仍失败的重跑一轮（此时风控窗口多半已过）
-    if failures:
-        retry = [u for u, _ in failures]
-        failures = []
+    # 风控项保留到下次日报补查，只对普通故障做收尾重试。
+    retry = [u for u, _ in failures if u["mid"] not in blocked]
+    if retry:
+        failures = [(u, err) for u, err in failures if u["mid"] in blocked]
         sys.stderr.write(f"\n  收尾重试 {len(retry)} 位失败项...\n")
         run_batch(retry, label="重试 ", show_total=len(retry))
 
