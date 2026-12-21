@@ -3,40 +3,6 @@ from .models import Digest, Source
 NEW_UP_LOOKBACK = 24 * 3600
 
 
-def human_duration(sec):
-    """投稿接口返回的 length 是 "08:33" 这种字符串，另有场景是秒数。"""
-    if isinstance(sec, str):
-        s = sec.strip()
-        if not s:
-            return "--:--"
-        if ":" in s:
-            return s
-        try:
-            sec = int(s)
-        except ValueError:
-            return "--:--"
-    try:
-        sec = int(sec)
-    except (TypeError, ValueError):
-        return "--:--"
-    if sec >= 3600:
-        return f"{sec // 3600}:{sec % 3600 // 60:02d}:{sec % 60:02d}"
-    return f"{sec // 60}:{sec % 60:02d}"
-
-
-def human_count(n):
-    try:
-        n = int(n)
-    except (TypeError, ValueError):
-        return "0"
-    if n >= 100_000_000:
-        return f"{n / 100_000_000:.1f}亿"
-    if n >= 10_000:
-        return f"{n / 10_000:.1f}万"
-    return str(n)
-
-
-
 def normalize(user, videos, start, end):
     seen = set()
     hits = []
@@ -55,10 +21,6 @@ def normalize(user, videos, start, end):
                 "title": v.title,
                 "bvid": v.bvid,
                 "pubdate": ts,
-                "length": human_duration(v.duration),
-                "play": human_count(v.plays),
-                "comment": human_count(v.comments),
-                "desc": v.description.strip().replace("\n", " ")[:80],
             }
         )
 
@@ -75,7 +37,10 @@ def collect(source: Source, win_start, win_end, apply_lookback=True, pending=Non
         start = win_start - NEW_UP_LOOKBACK if mid in new else win_start
         starts[mid] = min(start, (pending or {}).get(mid, start))
 
-    batch = source.fetch(starts.copy(), win_end)
+    # 上次跳过的账号排在已尝试账号前面，名单变化后仅保留仍在关注的账号。
+    queue = {mid: starts[mid] for mid in pending or {} if mid in starts}
+    queue.update(starts)
+    batch = source.fetch(queue.copy(), win_end)
     batch.validate(starts)
     hits, failures, unfinished = [], [], {}
     for user in users:
@@ -90,4 +55,7 @@ def collect(source: Source, win_start, win_end, apply_lookback=True, pending=Non
         failures.append((user, error or "暂停查询"))
         unfinished[mid] = starts[mid]
     hits.sort(key=lambda item: item["pubdate"], reverse=True)
+    order = [mid for mid in queue if mid in batch.skipped]
+    order.extend(mid for mid in queue if mid not in batch.skipped and mid in unfinished)
+    unfinished = {mid: unfinished[mid] for mid in order}
     return Digest(name, users, hits, failures, unfinished, added, removed, batch.skipped)

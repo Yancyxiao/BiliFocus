@@ -41,15 +41,23 @@ class DailyTests(unittest.TestCase):
         with patch.object(sys, "argv", ["demo", *args]):
             cli.main()
 
+    def test_minimal_push(self):
+        self.fetch_recent_videos.side_effect = [[dict(
+            bvid="BV1", created=1790784001, title="标题", play=999, length="09:00",
+            comment=888, description="简介")], []]
+        self.invoke("--date", "2026-10-01", "--no-save")
+        self.assertEqual(self.send_serverchan.call_args.args[2],
+                         "### 甲\n\n- 标题  \n  https://www.bilibili.com/video/BV1")
+
     def test_daily_baseline(self):
         for _ in range(2):
             self.invoke("--yesterday", "--no-save")
-        self.assertNotIn("新增", self.out.getvalue())
+        self.assertNotIn("新增", self.err.getvalue())
         self.assertFalse(Path(state.REPORT_DIR).exists())
         self.assertFalse(Path(state.LAST_RUN_PATH).exists())
         self.users.pop()
         self.invoke("--yesterday", "--no-save")
-        self.assertIn("移除 乙", self.out.getvalue())
+        self.assertIn("移除 乙", self.err.getvalue())
 
     def test_history_and_preview(self):
         for args in [("--date", "2026-10-01"), ("--since", "2026-10-01"), ("--no-state",)]:
@@ -123,27 +131,66 @@ class DailyTests(unittest.TestCase):
         self.assertEqual([h["pubdate"] for h in hits], [199, 199, 100, 100])
 
 
-    def test_breaker_and_recovery(self):
+    @patch.object(app.time, "sleep")
+    def test_breaker_and_recovery(self, sleep):
         self.users[:] = [dict(mid=str(i), uname=str(i)) for i in range(26)]
         state.write_state(state.DAILY_PATH, {"pending": {str(i): 100 for i in range(16)}})
         self.fetch_recent_videos.side_effect = app.Banned("HTTP 412")
         self.invoke("--yesterday", "--no-save", "--strict-push")
-        self.assertEqual(self.fetch_recent_videos.call_count, 3)
+        self.assertEqual(self.fetch_recent_videos.call_count, 4)
+        sleep.assert_called_once_with(180)
         self.assertIn("采集失败", self.send_serverchan.call_args.args[1])
-        self.assertIn("跳过 23", self.out.getvalue())
+        self.assertIn("跳过 22", self.err.getvalue())
         pending = state.read_state(state.DAILY_PATH)["pending"]
         self.assertEqual(len(pending), 26)
+        self.assertEqual(list(pending)[:2], ["4", "5"])
+        self.fetch_recent_videos.reset_mock()
         self.assertTrue(all(pending[str(i)] == 100 for i in range(16)))
         self.fetch_recent_videos.side_effect = None
         self.invoke("--yesterday", "--no-save", "--no-push")
+        self.assertEqual(self.fetch_recent_videos.call_args_list[0].args[0], "4")
         self.assertEqual(state.read_state(state.DAILY_PATH)["pending"], {})
+
+    @patch.object(app.time, "sleep")
+    def test_resume_once(self, sleep):
+        self.users[:] = [dict(mid=str(i), uname=str(i)) for i in range(9)]
+        error = app.Banned("HTTP 412")
+        self.fetch_recent_videos.side_effect = [error] * 3 + [[], []] + [error] * 3
+        self.invoke("--yesterday", "--no-save")
+        sleep.assert_called_once_with(180)
+        self.assertEqual(self.fetch_recent_videos.call_count, 8)
+        self.assertIn("成功 2/9", self.err.getvalue())
+        self.assertEqual(list(state.read_state(state.DAILY_PATH)["pending"]), list("8012567"))
+
+    def test_aggregate_gap(self):
+        from bilifocus.sources import select_source
+        path = self.root / "aggregate.json"
+        cfg = dict(self.load_config(), aggregate_path=str(path))
+        source = select_source(None).create(cfg)
+        data = dict(start=100, end=200, users=self.users, covered=["1"],
+                    videos=[dict(mid="1", bvid="BV1", created=110, title="一")])
+        path.write_text(json.dumps(data), encoding="utf8")
+        self.fetch_recent_videos.side_effect = app.Banned("HTTP 412")
+        digest = collect(source, 100, 200)
+        self.assertEqual([h["bvid"] for h in digest.hits], ["BV1"])
+        self.assertEqual(digest.pending, {"2": 100})
+        self.assertEqual(self.fetch_recent_videos.call_args.args[0], "2")
+        self.fetch_recent_videos.reset_mock()
+        data["covered"].append("2")
+        path.write_text(json.dumps(data), encoding="utf8")
+        self.assertFalse(collect(source, 100, 200).pending)
+        self.fetch_recent_videos.assert_not_called()
+        self.assertEqual(collect(source, 100, 200, pending={"1": 90}).pending, {"1": 90})
+        path.write_text("{}", encoding="utf8")
+        with self.assertLogs("bilifocus", level="WARNING"):
+            self.assertEqual(collect(source, 100, 200).pending, {"1": 100, "2": 100})
 
     def test_success_resets_breaker(self):
         self.users[:] = [dict(mid=str(i), uname=str(i)) for i in range(6)]
         error = app.Banned("HTTP 412")
         self.fetch_recent_videos.side_effect = [error, error, [], error, error, []]
         self.invoke("--yesterday", "--no-save")
-        self.assertIn("成功 2/6", self.out.getvalue())
+        self.assertIn("成功 2/6", self.err.getvalue())
         self.assertIn("数据不完整", self.send_serverchan.call_args.args[1])
 
     def test_local_import(self):
@@ -154,7 +201,7 @@ class DailyTests(unittest.TestCase):
         path.write_text(json.dumps(data))
         self.invoke("--import-json", str(path))
         self.assertEqual(self.out.getvalue().count("命中"), 1)
-        self.assertIn("成功 1/2", self.out.getvalue())
+        self.assertIn("成功 1/2", self.err.getvalue())
         self.assertEqual(list(self.root.iterdir()), [path])
         self.load_config.assert_not_called()
         self.send_serverchan.assert_not_called()

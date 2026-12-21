@@ -24,6 +24,8 @@ def parse_video(record):
     return Video(
         bvid=key.strip(), published=timestamp,
         title=str(record.get("title") or "(无标题)"),
-        duration=record.get("length"), plays=record.get("play"),
-        comments=record.get("comment"), description=str(record.get("description") or ""),
     )
+
+
+def video_fields(record):
+    return {"bvid": record.get("bvid"), "title": record.get("title"), "created": video_ts(record)}

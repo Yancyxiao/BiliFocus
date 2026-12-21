@@ -9,7 +9,11 @@ from ..models import Source
 
 def _online(config):
     from .bilibili import BilibiliSource
-    return BilibiliSource(config)
+    online = BilibiliSource(config)
+    if config.get("aggregate_path"):
+        from .combined import CombinedSource
+        return CombinedSource(online, config["aggregate_path"])
+    return online
 
 
 def _file(path):

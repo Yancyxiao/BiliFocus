@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from ..models import Batch
-from .records import parse_video
+from .records import parse_video, video_fields
 
 
 class LocalSource:
@@ -31,7 +31,7 @@ class LocalSource:
         for video in data["videos"]:
             mid = str(video["mid"])
             if mid in self.index:
-                self.index[mid].append(video)
+                self.index[mid].append(video_fields(video))
 
     def roster(self):
         return "本地导入", self.users

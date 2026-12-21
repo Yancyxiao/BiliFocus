@@ -12,7 +12,7 @@ import zlib
 
 from ..diagnostics import log
 from ..models import Batch
-from .records import parse_video, video_ts
+from .records import parse_video, video_ts, video_fields
 
 # 单次请求超时（秒）。
 HTTP_TIMEOUT = 10
@@ -22,6 +22,7 @@ MIN_INTERVAL = 5.0
 MAX_ATTEMPTS = 4
 # 撞到风控后，全体线程一起暂停的时长（秒）
 PENALTY = 15.0
+RECOVERY_WAIT = 180
 
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -242,7 +243,6 @@ def fetch_special_follow(uid, cookie):
                 {
                     "mid": str(item.get("mid")),
                     "uname": item.get("uname") or "未知UP主",
-                    "sign": (item.get("sign") or "").strip(),
                 }
             )
         if len(batch) < 50:
@@ -294,7 +294,7 @@ def fetch_recent_videos(mid, cookie, img_key, sub_key, start):
                 raise ValueError("投稿缺少标识或发布时间")
             if key not in seen:
                 seen.add(key)
-                videos.append(video)
+                videos.append(video_fields(video))
         if len(vlist) < 30 or min(map(video_ts, vlist)) < start:
             break
         if len(videos) == before:
@@ -319,11 +319,18 @@ class BilibiliSource:
     def fetch(self, starts, end):
         result = Batch()
         streak = 0
+        checked = False
         todo = list(starts)
         for round_no in (1, 2):
             retry = []
             for mid in todo:
-                if streak >= 3:
+                # 连续受限后只给下一位一次恢复检查机会，避免整批任务反复等待。
+                probe = streak >= 3 and not checked and round_no == 1
+                if probe:
+                    checked = True
+                    log.info("连续受限，等待恢复 秒=%d", RECOVERY_WAIT)
+                    time.sleep(RECOVERY_WAIT)
+                elif streak >= 3:
                     # 已失败和未尝试的任务都保留最初的补采起点。
                     result.skipped = set(starts) - result.posts.keys() - result.errors.keys()
                     log.info("连续受限，停止本轮查询 跳过=%d", len(result.skipped))
@@ -337,6 +344,9 @@ class BilibiliSource:
                         log.info("投稿访问受限 连续=%d", streak)
                         break
                     except Exception as exc:
+                        if probe:
+                            result.errors[mid] = "恢复检查失败"
+                            break
                         streak = 0
                         log.info("查询异常 类型=%s 轮次=%d 尝试=%d", type(exc).__name__, round_no, attempt+1)
                         if attempt + 1 == MAX_ATTEMPTS:
@@ -349,6 +359,8 @@ class BilibiliSource:
                         try:
                             result.posts[mid] = [parse_video(post) for post in posts]
                         except ValueError:
+                            if probe:
+                                streak = 3
                             result.errors[mid] = "投稿格式异常"
                             break
                         result.errors.pop(mid, None)

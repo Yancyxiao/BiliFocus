@@ -83,7 +83,14 @@ def run(args, spec):
     # 归档日：指定 --since 时按窗口起始日，避免跨零点补漏写到次日文件
     stamp_dt = (datetime.fromtimestamp(win_start, CST) if args.since
                 else datetime.fromtimestamp(max(win_start, win_end - 1), CST))
-    report = render(digest, win_start, win_end, stamp_dt, spec.notice)
+    total = len(digest.users)
+    print(f"{digest.status} · 成功 {total-len(digest.pending)}/{total} · 跳过 {len(digest.skipped)}", file=sys.stderr)
+    if spec.notice:
+        print(spec.notice, file=sys.stderr)
+    for label, changes in (("新增", digest.added), ("移除", digest.removed)):
+        for _, name in changes or []:
+            print(label, name, file=sys.stderr)
+    report = render(digest)
 
     if not args.no_save:
         os.makedirs(state.REPORT_DIR, exist_ok=True)
@@ -107,7 +114,9 @@ def run(args, spec):
     if not args.no_push:
         sendkey = (cfg.get("serverchan_sendkey") or "").strip()
         if sendkey:
-            title = f"B站特别关注 {stamp_dt:%m-%d} · {digest.status} · {len(digest.hits)} 条"
+            title = f"B站特别关注 {stamp_dt:%m-%d}"
+            if digest.pending:
+                title += f" · {digest.status}"
             ok, detail = send_serverchan(sendkey, title, report)
             diagnostics.log.info("推送成功=%s", ok)
             if ok:

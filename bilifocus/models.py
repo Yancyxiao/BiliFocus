@@ -9,10 +9,6 @@ class Video:
     bvid: str
     published: int
     title: str
-    duration: str | int | None = None
-    plays: str | int | None = None
-    comments: str | int | None = None
-    description: str = ""
 
 
 @dataclass
