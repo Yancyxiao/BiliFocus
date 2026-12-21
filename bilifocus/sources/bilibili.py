@@ -10,9 +10,9 @@ import time
 import urllib.parse
 import zlib
 
-from .diagnostics import log
-from .models import Batch
-from .processor import video_ts
+from ..diagnostics import log
+from ..models import Batch
+from .records import parse_video, video_ts
 
 # 单次请求超时（秒）。
 HTTP_TIMEOUT = 10
@@ -303,10 +303,8 @@ def fetch_recent_videos(mid, cookie, img_key, sub_key, start):
     return videos
 
 
-
-
 class BilibiliSource:
-    local = False
+    window = None
 
     def __init__(self, cfg):
         self.cookie = build_cookie(cfg)
@@ -348,7 +346,11 @@ class BilibiliSource:
                             time.sleep(0.6 * (attempt + 1) + random.random() * 0.4)
                     else:
                         streak = 0
-                        result.posts[mid] = posts
+                        try:
+                            result.posts[mid] = [parse_video(post) for post in posts]
+                        except ValueError:
+                            result.errors[mid] = "投稿格式异常"
+                            break
                         result.errors.pop(mid, None)
                         break
             todo = retry

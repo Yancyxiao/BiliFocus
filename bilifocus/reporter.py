@@ -7,7 +7,7 @@ def fmt_time(ts):
     return datetime.fromtimestamp(int(ts), CST).strftime("%m-%d %H:%M")
 
 
-def render(digest, win_start, win_end, report_day=None, local=False):
+def render(digest, win_start, win_end, report_day=None, notice=""):
     users, hits = digest.users, digest.hits
     failures = [(u, reason) for u, reason in digest.failures if u["mid"] not in digest.skipped]
     added, removed = digest.added, digest.removed
@@ -28,10 +28,10 @@ def render(digest, win_start, win_end, report_day=None, local=False):
                  f"失败 {len(digest.pending)-len(digest.skipped)} · 跳过 {len(digest.skipped)}")
     if digest.skipped:
         lines.append("> 连续 3 位 UP 主访问受限，已停止后续查询。")
-    if local:
-        lines.append("> 本地导入，仅统计文件声明的覆盖范围。")
+    if notice:
+        lines.append("> " + notice)
         lines.append("")
-    lines.append(f"特别关注共 {total} 位，本次汇总 **{len(hits)} 条投稿**。" if local else
+    lines.append(f"特别关注共 {total} 位，本次汇总 **{len(hits)} 条投稿**。" if notice else
         f"**{digest.name or '你'}** 的特别关注共 {total} 位，本次汇总 **{len(hits)} 条投稿**。")
     if any(v["pubdate"] < win_start for v in hits):
         lines.append("> 含统计区间之前的补采或新关注回溯投稿。")

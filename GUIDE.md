@@ -221,13 +221,23 @@ python -B -m unittest -v
 
 测试使用临时目录、模拟账号和模拟接口，覆盖首次基线与名单变化、历史查询与预览隔离、失败补采、推送退出码、禁用异常通知、状态写入失败、时间边界、分页与去重。测试通过只说明本地逻辑符合这些用例，不能替代真实接口和接收端验证。
 
+### 数据源选择与官方授权核查
+
+默认计划任务仍按特别关注名单逐人查询。单次任务使用一个来源，收到 412 不会自动转向其他接口。JSON 预览只读本地文件，无需网络或账号，不会加载在线采集模块。
+
+参考 [RSSHub 的路由定义](https://github.com/DIYgod/RSSHub/blob/master/lib/types.ts) 和[路由实现](https://github.com/DIYgod/RSSHub/blob/master/lib/routes/rsshub/routes.ts)，Bili Focus 将来源声明与执行逻辑分开，不依赖 RSSHub 服务。新增来源时，在 sources 下实现 roster 和 fetch，在注册表声明加载器及预览策略。一次 fetch 接收整个名单的起点和共同终点，允许按批读取。返回的每个账号只能处于成功、失败或跳过之一。空列表表示已查无更新，缺失结果保留补采起点。
+
+2026-12-21 核查了 [B 站开放平台](https://open.bilibili.com/doc/) 和[授权数据说明](https://open.bilibili.com/agreement/privacy-policy)。公开资料可确认授权后的用户及稿件数据能力，尚未确认普通用户一次授权即可批量读取所有关注对象的投稿。当前没有启用官方聚合接口。切换前需要确认授权范围、名单与投稿关联字段、分页结束条件及历史覆盖范围，再用已知样本验证跨日边界、漏项和重复项。
+
 ### 源码导航
 
 | 文件 | 职责 |
 | --- | --- |
 | bilifocus/cli.py | 参数、执行顺序、推送和状态提交 |
 | bilifocus/models.py | 数据源协议、批次结果和日报状态 |
-| bilifocus/bilibili.py、local.py | 在线采集与熔断、本地聚合读取 |
+| bilifocus/sources/__init__.py | 数据源注册、只读预览策略和按需加载 |
+| bilifocus/sources/bilibili.py、local.py | 在线采集与熔断、本地聚合读取 |
+| bilifocus/sources/records.py | 将来源字段转换为统一的 Video 记录 |
 | bilifocus/processor.py | 时间窗口、筛选、去重和失败补采 |
 | bilifocus/state.py | 配置、进度、名单快照及归档清理 |
 | bilifocus/reporter.py、notifier.py | 报告排版和微信通知 |

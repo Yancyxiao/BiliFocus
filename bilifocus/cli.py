@@ -5,8 +5,7 @@ import time
 from datetime import datetime, timedelta
 
 from . import state, diagnostics
-from .bilibili import BilibiliSource
-from .local import LocalSource
+from .sources import select_source
 from .notifier import notify_failure, send_serverchan
 from .processor import collect
 from .reporter import render
@@ -27,7 +26,8 @@ def main():
     parser.add_argument("--strict-push", action="store_true", help="微信推送失败时返回退出码 2")
     parser.add_argument("--import-json", help="只读预览本地聚合文件，不联网、不写状态")
     args = parser.parse_args()
-    if args.import_json is not None:
+    spec = select_source(args.import_json)
+    if spec.preview:
         if not args.import_json.strip():
             parser.error("请提供聚合文件路径")
         args.no_push = args.no_save = args.no_state = True
@@ -37,7 +37,7 @@ def main():
         except OSError:
             print("诊断日志目录不可写", file=sys.stderr)
     try:
-        run(args)
+        run(args, spec)
     except Exception as exc:
         diagnostics.log.error("任务中止 类型=%s", type(exc).__name__)
         reason = type(exc).__name__
@@ -53,8 +53,8 @@ def main():
         raise SystemExit(1) from exc
 
 
-def run(args):
-    manual = bool(args.import_json or args.date or args.since)
+def run(args, spec):
+    manual = bool(spec.preview or args.date or args.since)
     path_state = state.DAILY_PATH if args.yesterday else state.LAST_RUN_PATH
     progress_state = {} if manual else read_state(path_state)
     pending = progress_state.get("pending", {})
@@ -66,25 +66,24 @@ def run(args):
         args.date = (datetime.now(CST) - timedelta(days=1)).strftime("%Y-%m-%d")
 
     t_start = time.time()
-    if args.import_json is not None:
-        source = LocalSource(args.import_json)
-        win_start, win_end, explicit = source.start, source.end, True
-        if args.date or args.since:
-            win_start, win_end, _ = resolve_window(args.date, args.since, {})
+    cfg = {} if spec.preview else load_config()
+    source = spec.create(args.import_json if spec.preview else cfg)
+    if source.window is not None and not (args.date or args.since):
+        win_start, win_end = source.window
+        explicit = True
     else:
-        cfg = load_config()
-        source = BilibiliSource(cfg)
         win_start, win_end, explicit = resolve_window(args.date, args.since, progress_state)
     if win_start >= win_end:
         raise ValueError("统计起点必须早于终点")
-    digest = collect(source, win_start, win_end, apply_lookback=not explicit, pending=pending)
+    digest = collect(source, win_start, win_end, apply_lookback=not explicit, pending=pending,
+                     snapshot=None if spec.preview else state.diff_snapshot)
     diagnostics.log.info("结果=%s 总数=%d 未完成=%d 跳过=%d 投稿=%d 耗时秒=%.1f",
                          digest.status, len(digest.users), len(digest.pending), len(digest.skipped),
                          len(digest.hits), time.time()-t_start)
     # 归档日：指定 --since 时按窗口起始日，避免跨零点补漏写到次日文件
     stamp_dt = (datetime.fromtimestamp(win_start, CST) if args.since
                 else datetime.fromtimestamp(max(win_start, win_end - 1), CST))
-    report = render(digest, win_start, win_end, stamp_dt, source.local)
+    report = render(digest, win_start, win_end, stamp_dt, spec.notice)
 
     if not args.no_save:
         os.makedirs(state.REPORT_DIR, exist_ok=True)

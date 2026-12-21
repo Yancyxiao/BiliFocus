@@ -8,7 +8,8 @@ from unittest.mock import patch
 
 import json
 from bilifocus import cli, state, diagnostics
-from bilifocus import bilibili as app
+from bilifocus.sources import bilibili as app
+from bilifocus.models import Batch, Video
 from bilifocus.processor import collect
 
 
@@ -167,6 +168,57 @@ class DailyTests(unittest.TestCase):
                 app.fetch_recent_videos("1", "", "", "", 1)
 
 
+class SourceTests(unittest.TestCase):
+    def test_empty_and_missing_are_distinct(self):
+        batch = Batch(posts={"a": []})
+        batch.validate({"a", "b"})
+        self.assertEqual(set(batch.errors), {"b"})
+        self.assertEqual(batch.posts, {"a": []})
+
+    def test_invalid_batch(self):
+        for batch in (Batch(posts={"a": []}, skipped={"a"}), Batch(errors={"other": "失败"})):
+            with self.assertRaises(ValueError):
+                batch.validate({"a"})
+
+    def test_adapter_can_supply_multiple_users_in_one_call(self):
+        class Fixture:
+            window = None
+            calls = 0
+
+            def roster(self):
+                return "测试", [dict(mid=mid, uname=mid) for mid in "ab"]
+
+            def fetch(self, starts, end):
+                self.calls += 1
+                return Batch(posts={"a": [Video("v", 101, "测试")], "b": []})
+
+        source = Fixture()
+        result = collect(source, 100, 200)
+        self.assertEqual(source.calls, 1)
+        self.assertEqual(len(result.hits), 1)
+        self.assertEqual(result.pending, {})
+
+    def test_offline_preview_never_loads_online_adapter(self):
+        import subprocess
+        code = """import sys
+import runpy
+sys.argv = ['demo', '--import-json', 'examples/digest.json']
+runpy.run_path("bili_special_follow.py", run_name="__main__")
+assert 'bilifocus.sources.bilibili'  not in sys.modules
+"""
+        subprocess.run([sys.executable, "-B", "-c", code], cwd=Path(__file__).parent,
+                       check=True, capture_output=True)
+
+    def test_limits_unchanged(self):
+        self.assertEqual((app.MIN_INTERVAL, app.PENALTY, app.MAX_ATTEMPTS), (5, 15, 4))
+        source = app.BilibiliSource(dict(uid="1", sessdata="demo"))
+        source.img = source.sub = ""
+        with patch.object(app, "fetch_recent_videos", side_effect=TimeoutError) as fetch, \
+             patch.object(app.time, "sleep"):
+            source.fetch({"1": 100}, 200)
+            self.assertEqual(fetch.call_count, 8)
+
+
 class PageTests(unittest.TestCase):
     def test_online_adapter_with_simulated_responses(self):
         nav = dict(isLogin=True, uname="demo", wbi_img=dict(
@@ -176,7 +228,7 @@ class PageTests(unittest.TestCase):
         replies = [(200, json.dumps(dict(code=0, data=d)).encode(), "") for d in pages]
         source = app.BilibiliSource(dict(uid="1", sessdata="demo"))
         with patch.object(app, "_raw_get", side_effect=replies), patch.object(app, "_rate_wait"), \
-             patch("bilifocus.processor.diff_snapshot", return_value=([], [], False)):
+             patch.object(state, "diff_snapshot", side_effect=AssertionError):
             digest = collect(source, 100, 200)
         self.assertEqual(digest.hits[0]["bvid"], "BVdemo")
         self.assertFalse(digest.pending)

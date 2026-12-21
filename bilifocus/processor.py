@@ -1,19 +1,6 @@
 from .models import Digest, Source
-from .state import diff_snapshot
 
 NEW_UP_LOOKBACK = 24 * 3600
-
-
-def video_ts(v):
-    """投稿接口的时间字段是 created（部分场景叫 pubdate），统一取值。"""
-    for key in ("created", "pubdate"):
-        try:
-            ts = int(v.get(key) or 0)
-        except (TypeError, ValueError):
-            ts = 0
-        if ts:
-            return ts
-    return 0
 
 
 def human_duration(sec):
@@ -54,8 +41,8 @@ def normalize(user, videos, start, end):
     seen = set()
     hits = []
     for v in videos:
-        ts = video_ts(v)
-        key = v.get("bvid")
+        ts = v.published
+        key = v.bvid
         if not key or ts <= 0:
             raise ValueError("缺少视频标识或发布时间")
         if key in seen or not start <= ts < end:
@@ -65,22 +52,22 @@ def normalize(user, videos, start, end):
             {
                 "uname": user["uname"],
                 "mid": user["mid"],
-                "title": v.get("title") or "(无标题)",
-                "bvid": v.get("bvid") or "",
+                "title": v.title,
+                "bvid": v.bvid,
                 "pubdate": ts,
-                "length": human_duration(v.get("length")),
-                "play": human_count(v.get("play")),
-                "comment": human_count(v.get("comment")),
-                "desc": (v.get("description") or "").strip().replace("\n", " ")[:80],
+                "length": human_duration(v.duration),
+                "play": human_count(v.plays),
+                "comment": human_count(v.comments),
+                "desc": v.description.strip().replace("\n", " ")[:80],
             }
         )
 
     return hits
 
 
-def collect(source: Source, win_start, win_end, apply_lookback=True, pending=None):
+def collect(source: Source, win_start, win_end, apply_lookback=True, pending=None, snapshot=None):
     name, users = source.roster()
-    added, removed, _ = diff_snapshot(users) if not source.local else ([], [], False)
+    added, removed, _ = snapshot(users) if snapshot is not None else ([], [], False)
     new = {mid for mid, _ in added} if apply_lookback else set()
     starts = {}
     for user in users:
@@ -88,7 +75,8 @@ def collect(source: Source, win_start, win_end, apply_lookback=True, pending=Non
         start = win_start - NEW_UP_LOOKBACK if mid in new else win_start
         starts[mid] = min(start, (pending or {}).get(mid, start))
 
-    batch = source.fetch(starts, win_end)
+    batch = source.fetch(starts.copy(), win_end)
+    batch.validate(starts)
     hits, failures, unfinished = [], [], {}
     for user in users:
         mid = user["mid"]

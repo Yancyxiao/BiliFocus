@@ -2,12 +2,11 @@
 import json
 from pathlib import Path
 
-from .models import Batch
+from ..models import Batch
+from .records import parse_video
 
 
 class LocalSource:
-    local = True
-
     def __init__(self, path):
         data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
         self.start = data["start"]
@@ -16,6 +15,7 @@ class LocalSource:
             raise ValueError("导入区间必须为递增的秒级时间戳")
         if not isinstance(data["users"], list):
             raise ValueError("名单必须是数组")
+        self.window = (self.start, self.end)
         self.users = []
         seen = set()
         for user in data["users"]:
@@ -42,5 +42,8 @@ class LocalSource:
             if mid not in self.index or start < self.start or end > self.end:
                 batch.errors[mid] = "文件未覆盖完整区间"
             else:
-                batch.posts[mid] = self.index[mid]
+                try:
+                    batch.posts[mid] = [parse_video(post) for post in self.index[mid]]
+                except ValueError:
+                    batch.errors[mid] = "投稿格式异常"
         return batch
