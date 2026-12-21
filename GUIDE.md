@@ -110,6 +110,25 @@ python -B bili_special_follow.py --yesterday --no-save --no-state --no-push
 
 ---
 
+## 本地聚合预览
+
+无需登录或配置，运行下面的命令即可查看[虚构示例](examples/digest.json)。
+
+```bash
+python -B bili_special_follow.py --import-json examples/digest.json
+```
+
+本地模式只在终端显示结果，不联网、不发微信、不读写线上配置和任务进度。可以将自己有权使用的聚合数据整理成示例格式，放入被 Git 忽略的 `imports/` 目录。导入一次读取文件，按作者匹配，过滤区间外视频，按作者和 BVID 去重。
+
+| 字段 | 约定 |
+| --- | --- |
+| start、end | 文件覆盖范围，Unix 秒，含起点不含终点。默认直接预览整个文件区间 |
+| users | 特别关注名单，每项含数字账号 mid 和昵称 uname |
+| covered | 确认覆盖整个区间的作者 mid 列表。没有投稿也可以标为已覆盖，不能把未知当成零更新 |
+| videos | 每条需有 mid、bvid、created（发布时间，Unix 秒），可选 title、length、play、comment、description |
+
+用 `--date` 可指定文件内的自然日。超出文件覆盖区间或账号未列入 covered 时显示缺失。程序无法验证文件声明是否属实。此模式不会替代在线任务或清除待补采记录。
+
 ## 工作原理
 
 [统计边界与补采](#统计边界与补采) · [文件与隐私](#文件与隐私) · [离线测试](#离线测试) · [源码导航](#源码导航)
@@ -144,11 +163,17 @@ python -B bili_special_follow.py --yesterday --no-save --no-state --no-push
 
 本工具仅覆盖当前账号可见的视频投稿，不采集直播、专栏或全部动态。依赖 B 站网页接口、登录状态与 WBI 请求签名，接口变化、延迟发布、删除或权限调整都可能影响结果。请遵守平台使用规则，遇到访问限制时暂停任务。
 
+### 查询完整性与诊断
+
+连续 3 位 UP 主触发访问限制后，本轮不再查询剩余账号。已成功的投稿照常展示，失败和跳过的账号均保留补采起点。报告与微信标题会区分查询完成、数据不完整、采集失败及空名单。成功率代表查询覆盖率，不保证平台返回了全部投稿。若所有账号都失败，只通知故障和统计情况。单次任务已完成并推送故障提示时仍返回 0，避免 Windows 反复推送。
+
+日常任务在 `logs/daily.log` 记录时间、接口类别、HTTP 状态、异常类型和汇总计数，不记录请求参数、昵称、UID、Cookie、密钥或正文。单文件约 500 KB，保留两份轮转备份。手动历史查询和 `--no-state` 预览默认不生成日志。
+
 ## 文件与隐私
 
 | 路径 | 用途 | 提交到仓库 |
 | --- | --- | --- |
-| [bili_special_follow.py](bili_special_follow.py) | 命令行入口、请求、采集、报告和通知 | 是 |
+| [bili_special_follow.py](bili_special_follow.py) | 兼容命令行入口 | 是 |
 | [assets/bili-focus.png](assets/bili-focus.png) | 首页封面与虚构投稿示意 | 是 |
 | [run_daily.bat](run_daily.bat) | Windows 每日微信推送入口 | 是 |
 | [test_bili_special_follow.py](test_bili_special_follow.py) | 离线回归测试 | 是 |
@@ -191,17 +216,21 @@ python -B bili_special_follow.py --yesterday --no-save --no-state --no-push
 在仓库根目录执行：
 
 ```bash
-python -B -m unittest -v test_bili_special_follow
+python -B -m unittest -v
 ```
 
 测试使用临时目录、模拟账号和模拟接口，覆盖首次基线与名单变化、历史查询与预览隔离、失败补采、推送退出码、禁用异常通知、状态写入失败、时间边界、分页与去重。测试通过只说明本地逻辑符合这些用例，不能替代真实接口和接收端验证。
 
 ### 源码导航
 
-| 关注点 | 入口函数 |
+| 文件 | 职责 |
 | --- | --- |
-| 参数解析、输出与状态提交顺序 | `main`、`run` |
-| 时间范围与名单对比 | `resolve_window`、`diff_snapshot` |
-| 请求节奏、连接与签名 | `_rate_wait`、`http_get`、`wbi_sign` |
-| 分页、限速与失败补采 | `fetch_special_follow`、`fetch_recent_videos`、`collect` |
-| 报告排版、清理与通知 | `render`、`prune_reports`、`send_serverchan` |
+| bilifocus/cli.py | 参数、执行顺序、推送和状态提交 |
+| bilifocus/models.py | 数据源协议、批次结果和日报状态 |
+| bilifocus/bilibili.py、local.py | 在线采集与熔断、本地聚合读取 |
+| bilifocus/processor.py | 时间窗口、筛选、去重和失败补采 |
+| bilifocus/state.py | 配置、进度、名单快照及归档清理 |
+| bilifocus/reporter.py、notifier.py | 报告排版和微信通知 |
+| bilifocus/diagnostics.py | 脱敏运行日志 |
+
+升级时请同时更新入口文件和整个 `bilifocus/` 目录，保留原配置和隐藏状态文件。原命令行和计划任务无需调整。

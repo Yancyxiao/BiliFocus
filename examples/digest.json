@@ -1,0 +1,38 @@
+{
+  "start": 1781452800,
+  "end": 1781539200,
+  "users": [
+    {
+      "mid": "1",
+      "uname": "代码茶馆"
+    },
+    {
+      "mid": "2",
+      "uname": "城市观察笔记"
+    }
+  ],
+  "covered": [
+    "1",
+    "2"
+  ],
+  "videos": [
+    {
+      "mid": "1",
+      "created": 1781525700,
+      "bvid": "BV_EXAMPLE_1",
+      "title": "定时任务的统计边界",
+      "length": "12:36",
+      "play": 12000,
+      "comment": 86
+    },
+    {
+      "mid": "2",
+      "created": 1781483400,
+      "bvid": "BV_EXAMPLE_2",
+      "title": "清晨六点的菜市场",
+      "length": "08:12",
+      "play": 4321,
+      "comment": 39
+    }
+  ]
+}
